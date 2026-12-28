@@ -2,7 +2,7 @@ package ticketpro
 
 import "math"
 
-func BuildPositionIndexIndex(
+func BuildPositionIndex(
 	positions []SeatPosition,
 ) map[SeatAddress]SeatPosition {
 	index := make(map[SeatAddress]SeatPosition, len(positions))

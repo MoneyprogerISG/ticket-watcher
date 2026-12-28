@@ -88,3 +88,23 @@ func FindAdjacentSeats(
 	}
 	return seatGroup
 }
+
+func FilterByPrice(
+	groups []SeatGroup,
+	maxTotalPrice float64,
+) []SeatGroup {
+	seatGroup := make([]SeatGroup, 0, len(groups))
+	for _, group := range groups {
+		if group.TotalPrice <= maxTotalPrice {
+			seatGroup = append(seatGroup, group)
+		}
+	}
+
+	return seatGroup
+}
+
+func SortByPrice(groups []SeatGroup) {
+	sort.Slice(groups, func(i, j int) bool {
+		return groups[i].TotalPrice < groups[j].TotalPrice
+	})
+}

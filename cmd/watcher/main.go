@@ -79,14 +79,17 @@ func main() {
 		log.Fatal(err)
 	}
 
-	index := ticketpro.BuildPositionIndexIndex(positions)
+	index := ticketpro.BuildPositionIndex(positions)
 	groups := ticketpro.GroupSeatsByRow(seats)
+
 	result := ticketpro.FindAdjacentSeats(
-		groups,
-		3,
-		index,
-		18,
+		groups, 3, index, 18,
 	)
 
-	fmt.Println("Найдено комбинаций:", len(result))
+	filtered := ticketpro.FilterByPrice(result, 1200)
+
+	ticketpro.SortByPrice(filtered)
+
+	fmt.Println("Всего комбинаций:", len(result))
+	fmt.Println("Подходят по бюджету:", len(filtered))
 }
