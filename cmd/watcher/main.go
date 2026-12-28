@@ -5,91 +5,54 @@ import (
 	"fmt"
 	"log"
 
-	"github.com/MoneyprogerISG/ticket-watcher/internal/ticketpro"
+	"github.com/MoneyprogerISG/ticket-watcher/internal/tickets"
 )
 
 func main() {
 	ctx := context.Background()
-	client := ticketpro.NewClient()
 
-	seats, err := client.FetchPlaces(ctx, "49679")
+	ticketsClient, err := tickets.NewClient()
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	fmt.Println("Всего мест:", len(seats))
-
-	// available := 0
-
-	// for _, seat := range seats {
-	// 	if !seat.IsAvailable() {
-	// 		continue
-	// 	}
-	// 	address, err := ticketpro.ParserAddress(seat.Address)
-	// 	if err != nil {
-	// 		log.Printf("parse address: %v", err)
-	// 		continue
-	// 	}
-
-	// 	fmt.Printf("%+v\n", address)
-	// }
-
-	// groups := ticketpro.GroupSeatsByRow(seats)
-
-	// for key, group := range groups {
-	// 	fmt.Printf(
-	// 		"Трибуна: %s, Сектор: %s, Ряд: %d\n",
-	// 		key.Tribune,
-	// 		key.Sector,
-	// 		key.Row,
-	// 	)
-
-	// 	for _, seat := range group {
-	// 		fmt.Printf("%d ", seat.Address.Number)
-	// 	}
-
-	// 	fmt.Println()
-	// }
-
-	// result := ticketpro.FindAdjacentSeats(groups, 3)
-
-	// fmt.Println("Найдено комбинаций:", len(result))
-
-	// for _, group := range result {
-	// 	fmt.Printf(
-	// 		"Трибуна: %s, Сектор: %s, Ряд: %d\n",
-	// 		group.RowKey.Tribune,
-	// 		group.RowKey.Sector,
-	// 		group.RowKey.Row,
-	// 	)
-
-	// 	fmt.Print("Места: ")
-
-	// 	for _, seat := range group.Seats {
-	// 		fmt.Printf("%d ", seat.Address.Number)
-	// 	}
-
-	// 	fmt.Printf("\nСтоимость: %.2f BYN\n\n", group.TotalPrice)
-	// }
-
-	// fmt.Println("Свободных мест:", available)
-
-	positions, err := client.FetchPlan(ctx, "49679")
+	err = ticketsClient.InitSession(ctx)
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	index := ticketpro.BuildPositionIndex(positions)
-	groups := ticketpro.GroupSeatsByRow(seats)
+	html, err := ticketsClient.FetchMatches(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
 
-	result := ticketpro.FindAdjacentSeats(
-		groups, 3, index, 18,
+	matches, err := tickets.ParserMatches(string(html), 2027)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	targetDate, err := tickets.ParseMatchDate(
+		"22", "фев", "19:00", 2027,
+	)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	match, found := tickets.FindTargetMatch(
+		matches,
+		"Динамо-Минск",
+		"Локомотив",
+		targetDate,
 	)
 
-	filtered := ticketpro.FilterByPrice(result, 1200)
+	if !found {
+		fmt.Println("Целевой матч не найден")
+		return
+	}
 
-	ticketpro.SortByPrice(filtered)
+	fmt.Printf("%+v\n", match)
 
-	fmt.Println("Всего комбинаций:", len(result))
-	fmt.Println("Подходят по бюджету:", len(filtered))
+	// for _, match := range matches {
+	// 	fmt.Printf("%+v\n", match)
+	// }
 }

@@ -66,9 +66,7 @@ func (c *Client) FetchMatches(ctx context.Context) ([]byte, error) {
 			resp.StatusCode,
 		)
 	}
-	fmt.Println("Status:", resp.Status)
-	fmt.Println("Headers:", resp.Header)
-	fmt.Println("Final URL:", resp.Request.URL)
+
 	return io.ReadAll(resp.Body)
 }
 
