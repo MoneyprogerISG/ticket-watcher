@@ -50,6 +50,22 @@ type SeatGroup struct {
 	TotalPrice float64
 }
 
+type SeatPosition struct {
+	ID     string  `xml:"id,attr"`
+	X      float64 `xml:"cx,attr"`
+	Y      float64 `xml:"cy,attr"`
+	Radius float64 `xml:"r,attr"`
+	Name   string  `xml:"name,attr"`
+}
+
+type PlanResponse struct {
+	Groups []PlanGroup `xml:"g"`
+}
+
+type PlanGroup struct {
+	Circles []SeatPosition `xml:"circle"`
+}
+
 func (s Seat) IsAvailable() bool {
 	return s.Status == StatusAvailable
 }

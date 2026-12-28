@@ -34,7 +34,7 @@ func main() {
 	// 	fmt.Printf("%+v\n", address)
 	// }
 
-	groups := ticketpro.GroupSeatsByRow(seats)
+	// groups := ticketpro.GroupSeatsByRow(seats)
 
 	// for key, group := range groups {
 	// 	fmt.Printf(
@@ -51,26 +51,42 @@ func main() {
 	// 	fmt.Println()
 	// }
 
-	result := ticketpro.FindAdjacentSeats(groups, 3)
+	// result := ticketpro.FindAdjacentSeats(groups, 3)
 
-	fmt.Println("Найдено комбинаций:", len(result))
+	// fmt.Println("Найдено комбинаций:", len(result))
 
-	for _, group := range result {
-		fmt.Printf(
-			"Трибуна: %s, Сектор: %s, Ряд: %d\n",
-			group.RowKey.Tribune,
-			group.RowKey.Sector,
-			group.RowKey.Row,
-		)
+	// for _, group := range result {
+	// 	fmt.Printf(
+	// 		"Трибуна: %s, Сектор: %s, Ряд: %d\n",
+	// 		group.RowKey.Tribune,
+	// 		group.RowKey.Sector,
+	// 		group.RowKey.Row,
+	// 	)
 
-		fmt.Print("Места: ")
+	// 	fmt.Print("Места: ")
 
-		for _, seat := range group.Seats {
-			fmt.Printf("%d ", seat.Address.Number)
-		}
+	// 	for _, seat := range group.Seats {
+	// 		fmt.Printf("%d ", seat.Address.Number)
+	// 	}
 
-		fmt.Printf("\nСтоимость: %.2f BYN\n\n", group.TotalPrice)
-	}
+	// 	fmt.Printf("\nСтоимость: %.2f BYN\n\n", group.TotalPrice)
+	// }
 
 	// fmt.Println("Свободных мест:", available)
+
+	positions, err := client.FetchPlan(ctx, "49679")
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	index := ticketpro.BuildPositionIndexIndex(positions)
+	groups := ticketpro.GroupSeatsByRow(seats)
+	result := ticketpro.FindAdjacentSeats(
+		groups,
+		3,
+		index,
+		18,
+	)
+
+	fmt.Println("Найдено комбинаций:", len(result))
 }

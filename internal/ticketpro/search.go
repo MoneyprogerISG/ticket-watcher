@@ -35,6 +35,8 @@ func GroupSeatsByRow(seats []Seat) map[RowKey][]ParsedSeat {
 func FindAdjacentSeats(
 	groups map[RowKey][]ParsedSeat,
 	count int,
+	index map[SeatAddress]SeatPosition,
+	maxDistance float64,
 ) []SeatGroup {
 	var seatGroup []SeatGroup
 
@@ -56,7 +58,12 @@ func FindAdjacentSeats(
 			window := group[i : i+count]
 
 			for j := 1; j < len(window); j++ {
-				if window[j-1].Address.Number+1 != window[j].Address.Number {
+				if !IsPhysicallyAdjacent(
+					window[j-1].Address,
+					window[j].Address,
+					index,
+					maxDistance,
+				) {
 					isAdjacent = false
 					break
 				}
