@@ -14,6 +14,16 @@ type Notifier interface {
 	SendMessage(ctx context.Context, text string) error
 }
 
+type Options struct {
+	HomeTeam      string
+	AwayTeam      string
+	TargetDate    time.Time
+	Interval      time.Duration
+	SeatCount     int
+	MaxTotalPrice float64
+	MaxDistance   float64
+}
+
 type Monitor struct {
 	ticketsClient   *tickets.Client
 	ticketproClient *ticketpro.Client
@@ -34,28 +44,24 @@ type Monitor struct {
 func NewMonitor(
 	ticketsClient *tickets.Client,
 	ticketproClient *ticketpro.Client,
-	homeTeam string,
-	awayTeam string,
-	targetDate time.Time,
-	interval time.Duration,
-	seatCount int,
-	maxTotalPrice float64,
-	maxDistance float64,
 	notifier Notifier,
+	opts Options,
 ) *Monitor {
 	return &Monitor{
 		ticketsClient:   ticketsClient,
 		ticketproClient: ticketproClient,
-		homeTeam:        homeTeam,
-		awayTeam:        awayTeam,
-		targetDate:      targetDate,
-		interval:        interval,
-		seatCount:       seatCount,
-		maxTotalPrice:   maxTotalPrice,
-		maxDistance:     maxDistance,
-		positionCache:   make(map[string]map[ticketpro.SeatAddress]ticketpro.SeatPosition),
 		notifier:        notifier,
-		notifiedGroups:  make(map[string]struct{}),
+
+		homeTeam:      opts.HomeTeam,
+		awayTeam:      opts.AwayTeam,
+		targetDate:    opts.TargetDate,
+		interval:      opts.Interval,
+		seatCount:     opts.SeatCount,
+		maxTotalPrice: opts.MaxTotalPrice,
+		maxDistance:   opts.MaxDistance,
+
+		positionCache:  make(map[string]map[ticketpro.SeatAddress]ticketpro.SeatPosition),
+		notifiedGroups: make(map[string]struct{}),
 	}
 }
 

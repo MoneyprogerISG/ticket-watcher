@@ -2,57 +2,74 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
+	"os"
+	"os/signal"
+	"syscall"
 
+	"github.com/MoneyprogerISG/ticket-watcher/internal/config"
+	"github.com/MoneyprogerISG/ticket-watcher/internal/monitor"
+	"github.com/MoneyprogerISG/ticket-watcher/internal/telegram"
+	"github.com/MoneyprogerISG/ticket-watcher/internal/ticketpro"
 	"github.com/MoneyprogerISG/ticket-watcher/internal/tickets"
 )
 
 func main() {
-	ctx := context.Background()
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatalf("load config: %v", err)
+	}
+
+	ctx, stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
+	defer stop()
 
 	ticketsClient, err := tickets.NewClient()
 	if err != nil {
-		log.Fatal(err)
+		log.Fatalf("create tickets client: %v", err)
 	}
 
-	err = ticketsClient.InitSession(ctx)
-	if err != nil {
-		log.Fatal(err)
-	}
+	ticketproClient := ticketpro.NewClient()
 
-	html, err := ticketsClient.FetchMatches(ctx)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	matches, err := tickets.ParserMatches(string(html), 2027)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	targetDate, err := tickets.ParseMatchDate(
-		"22", "фев", "19:00", 2027,
-	)
-	if err != nil {
-		log.Fatal(err)
-	}
-
-	match, found := tickets.FindTargetMatch(
-		matches,
-		"Динамо-Минск",
-		"Локомотив",
-		targetDate,
+	telegramClient := telegram.NewClient(
+		cfg.TelegramToken,
+		cfg.TelegramChatID,
 	)
 
-	if !found {
-		fmt.Println("Целевой матч не найден")
-		return
+	watcher := monitor.NewMonitor(
+		ticketsClient,
+		ticketproClient,
+		telegramClient,
+		monitor.Options{
+			HomeTeam:      cfg.HomeTeam,
+			AwayTeam:      cfg.AwayTeam,
+			TargetDate:    cfg.TargetDate,
+			Interval:      cfg.Interval,
+			SeatCount:     cfg.SeatCount,
+			MaxTotalPrice: cfg.MaxTotalPrice,
+			MaxDistance:   cfg.MaxDistance,
+		},
+	)
+
+	log.Printf(
+		"Мониторинг запущен: %s — %s, %s",
+		cfg.HomeTeam,
+		cfg.AwayTeam,
+		cfg.TargetDate.Format("02.01.2006 15:04"),
+	)
+
+	if err := telegramClient.SendMessage(
+		ctx,
+		"🟢 Ticket Watcher запущен!\n"+
+			"Мониторинг матча Динамо-Минск — Локомотив начался.",
+	); err != nil {
+		log.Printf("notify startup: %v", err)
 	}
 
-	fmt.Printf("%+v\n", match)
+	watcher.Run(ctx)
 
-	// for _, match := range matches {
-	// 	fmt.Printf("%+v\n", match)
-	// }
+	log.Println("Мониторинг завершён")
 }
