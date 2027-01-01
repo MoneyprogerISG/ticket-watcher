@@ -43,8 +43,13 @@ func ParserMatches(html string, year int) ([]Match, error) {
 			return nil, fmt.Errorf("parse match date: %w", err)
 		}
 
-		link, _ := s.Find(".tickets-w_t").Attr("data-w-t")
+		link, _ := s.Attr("href")
 		link = strings.TrimSpace(link)
+
+		if link == "" {
+			link, _ = s.Find(".tickets-w_t").Attr("data-w_t")
+			link = strings.TrimSpace(link)
+		}
 
 		salesOpen := link != ""
 

@@ -14,6 +14,15 @@ type Notifier interface {
 	SendMessage(ctx context.Context, text string) error
 }
 
+type matchSource interface {
+	FetchMatches(context.Context) ([]byte, error)
+}
+
+type seatSource interface {
+	FetchPlaces(context.Context, string) ([]ticketpro.Seat, error)
+	FetchPlan(context.Context, string) ([]ticketpro.SeatPosition, error)
+}
+
 type Options struct {
 	HomeTeam      string
 	AwayTeam      string
@@ -25,25 +34,19 @@ type Options struct {
 }
 
 type Monitor struct {
-	ticketsClient   *tickets.Client
-	ticketproClient *ticketpro.Client
+	ticketsClient   matchSource
+	ticketproClient seatSource
 
-	homeTeam       string
-	awayTeam       string
-	targetDate     time.Time
-	interval       time.Duration
-	seatCount      int
-	maxTotalPrice  float64
-	maxDistance    float64
-	positionCache  map[string]map[ticketpro.SeatAddress]ticketpro.SeatPosition
-	notifier       Notifier
-	salesNotified  bool
-	notifiedGroups map[string]struct{}
+	opts          Options
+	positionCache map[string]map[ticketpro.SeatAddress]ticketpro.SeatPosition
+	notifier      Notifier
+	salesNotified bool
+	seatsNotified bool
 }
 
 func NewMonitor(
-	ticketsClient *tickets.Client,
-	ticketproClient *ticketpro.Client,
+	ticketsClient matchSource,
+	ticketproClient seatSource,
 	notifier Notifier,
 	opts Options,
 ) *Monitor {
@@ -52,16 +55,8 @@ func NewMonitor(
 		ticketproClient: ticketproClient,
 		notifier:        notifier,
 
-		homeTeam:      opts.HomeTeam,
-		awayTeam:      opts.AwayTeam,
-		targetDate:    opts.TargetDate,
-		interval:      opts.Interval,
-		seatCount:     opts.SeatCount,
-		maxTotalPrice: opts.MaxTotalPrice,
-		maxDistance:   opts.MaxDistance,
-
-		positionCache:  make(map[string]map[ticketpro.SeatAddress]ticketpro.SeatPosition),
-		notifiedGroups: make(map[string]struct{}),
+		opts:          opts,
+		positionCache: make(map[string]map[ticketpro.SeatAddress]ticketpro.SeatPosition),
 	}
 }
 
@@ -71,16 +66,19 @@ func (m *Monitor) check(ctx context.Context) error {
 		return err
 	}
 
-	matches, err := tickets.ParserMatches(string(html), m.targetDate.Year())
+	matches, err := tickets.ParserMatches(
+		string(html),
+		m.opts.TargetDate.Year(),
+	)
 	if err != nil {
 		return fmt.Errorf("parse matches: %w", err)
 	}
 
 	match, found := tickets.FindTargetMatch(
 		matches,
-		m.homeTeam,
-		m.awayTeam,
-		m.targetDate,
+		m.opts.HomeTeam,
+		m.opts.AwayTeam,
+		m.opts.TargetDate,
 	)
 
 	if !found {
@@ -93,56 +91,47 @@ func (m *Monitor) check(ctx context.Context) error {
 		return nil
 	}
 
-	if !m.salesNotified {
-		message := fmt.Sprintf(
-			"🏒 Продажи открыты!\n\n%s — %s\nДата: %s\n%s",
-			match.HomeTeam,
-			match.AwayTeam,
-			match.Date.Format("02.01.2006 15:04"),
-			match.TicketURL,
-		)
-
-		if err := m.notifier.SendMessage(ctx, message); err != nil {
-			return fmt.Errorf("notify sales opening: %w", err)
-		}
-
-		m.salesNotified = true
-	}
-
 	log.Printf("Продажи открыты! EventID: %s", match.EventID)
 
 	groups, err := m.findSeats(ctx, match.EventID)
 	if err != nil {
-		return fmt.Errorf("find seats: %w", err)
+		log.Printf("find seats: %v", err)
+	} else {
+		log.Printf("Найдено подходящих комбинаций: %d", len(groups))
 	}
 
-	log.Printf("Найдено подходящих комбинаций: %d", len(groups))
-
-	if len(groups) == 0 {
+	if m.salesNotified && (m.seatsNotified || len(groups) == 0) {
 		return nil
 	}
 
-	if err := m.notifySeats(ctx, match, groups); err != nil {
-		return err
+	message := formatSalesMessage(match, groups, !m.salesNotified, err == nil)
+	if err := m.notifier.SendMessage(ctx, message); err != nil {
+		return fmt.Errorf("notify match: %w", err)
 	}
 
+	m.salesNotified = true
+	m.seatsNotified = len(groups) > 0
 	return nil
 }
 
 func (m *Monitor) Run(ctx context.Context) {
-	ticker := time.NewTicker(m.interval)
+	ticker := time.NewTicker(m.opts.Interval)
 	defer ticker.Stop()
 
-	if err := m.check(ctx); err != nil {
-		log.Printf("check failed: %v", err)
-	}
-
-	for {
+	startupNotified := false
+	for ctx.Err() == nil {
+		if !startupNotified {
+			if err := m.notifier.SendMessage(ctx, formatStartupMessage(m.opts)); err != nil {
+				log.Printf("notify startup: %v", err)
+			} else {
+				startupNotified = true
+			}
+		}
+		if err := m.check(ctx); err != nil {
+			log.Printf("check failed: %v", err)
+		}
 		select {
 		case <-ticker.C:
-			if err := m.check(ctx); err != nil {
-				log.Printf("check failed: %v", err)
-			}
 		case <-ctx.Done():
 			return
 		}
@@ -167,12 +156,12 @@ func (m *Monitor) findSeats(
 
 	result := ticketpro.FindAdjacentSeats(
 		groups,
-		m.seatCount,
+		m.opts.SeatCount,
 		index,
-		m.maxDistance,
+		m.opts.MaxDistance,
 	)
 
-	result = ticketpro.FilterByPrice(result, m.maxTotalPrice)
+	result = ticketpro.FilterByPrice(result, m.opts.MaxTotalPrice)
 	ticketpro.SortByPrice(result)
 
 	return result, nil
@@ -197,28 +186,4 @@ func (m *Monitor) getPositionIndex(
 	m.positionCache[eventID] = index
 
 	return index, nil
-}
-
-func (m *Monitor) notifySeats(
-	ctx context.Context,
-	match tickets.Match,
-	groups []ticketpro.SeatGroup,
-) error {
-	for _, group := range groups {
-		key := groupKey(match.EventID, group)
-
-		if _, ok := m.notifiedGroups[key]; ok {
-			continue
-		}
-
-		message := formatSeatsMessage(match, group)
-
-		if err := m.notifier.SendMessage(ctx, message); err != nil {
-			return fmt.Errorf("notify seats: %w", err)
-		}
-
-		m.notifiedGroups[key] = struct{}{}
-	}
-
-	return nil
 }

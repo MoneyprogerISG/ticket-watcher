@@ -61,14 +61,6 @@ func main() {
 		cfg.TargetDate.Format("02.01.2006 15:04"),
 	)
 
-	if err := telegramClient.SendMessage(
-		ctx,
-		"🟢 Ticket Watcher запущен!\n"+
-			"Мониторинг матча Динамо-Минск — Локомотив начался.",
-	); err != nil {
-		log.Printf("notify startup: %v", err)
-	}
-
 	watcher.Run(ctx)
 
 	log.Println("Мониторинг завершён")

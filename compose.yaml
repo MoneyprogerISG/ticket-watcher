@@ -1,0 +1,19 @@
+services:
+  watcher:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    image: ticket-watcher:1.0
+    container_name: ticket-watcher
+
+    env_file:
+      - .env
+
+    restart: unless-stopped
+
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

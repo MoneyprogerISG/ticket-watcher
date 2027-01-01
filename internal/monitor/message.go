@@ -19,43 +19,51 @@ func seatNumbers(group ticketpro.SeatGroup) string {
 	return strings.Join(numbers, ", ")
 }
 
-func formatSeatsMessage(
-	match tickets.Match,
-	group ticketpro.SeatGroup,
-) string {
+const matchDateFormat = "02.01.2006, 15:04"
+
+func formatStartupMessage(opts Options) string {
 	return fmt.Sprintf(
-		"🎟 Найдены %d соседних места!\n\n"+
+		"🟢 Мониторинг запущен!\n\n"+
 			"🏒 %s — %s\n"+
-			"📅 %s\n\n"+
-			"Трибуна: %s\n"+
-			"Сектор: %s\n"+
-			"Ряд: %d\n"+
-			"Места: %s\n\n"+
-			"💰 Общая стоимость: %.2f BYN\n\n"+
-			"🔗 %s",
-		len(group.Seats),
-		match.HomeTeam,
-		match.AwayTeam,
-		match.Date.Format("02.01.2006 15:04"),
-		group.RowKey.Tribune,
-		group.RowKey.Sector,
-		group.RowKey.Row,
-		seatNumbers(group),
-		group.TotalPrice,
-		match.TicketURL,
+			"📅 %s\n"+
+			"🎟 Количество соседних мест: %d\n"+
+			"💰 Максимальная общая стоимость: %.2f BYN\n"+
+			"🔄 Интервал проверки: %s с",
+		opts.HomeTeam, opts.AwayTeam, opts.TargetDate.Format(matchDateFormat),
+		opts.SeatCount, opts.MaxTotalPrice,
+		strconv.FormatFloat(opts.Interval.Seconds(), 'f', -1, 64),
 	)
 }
 
-func groupKey(
-	eventID string,
-	group ticketpro.SeatGroup,
+func formatSalesMessage(
+	match tickets.Match,
+	groups []ticketpro.SeatGroup,
+	opening, searchSucceeded bool,
 ) string {
-	return fmt.Sprintf(
-		"%s:%s:%s:%d:%s",
-		eventID,
-		group.RowKey.Tribune,
-		group.RowKey.Sector,
-		group.RowKey.Row,
-		seatNumbers(group),
+	var message strings.Builder
+	if opening {
+		message.WriteString("🏒 Продажи открыты!")
+	} else {
+		message.WriteString("🎟 Появились подходящие места!")
+	}
+	fmt.Fprintf(&message, "\n\n%s — %s\n📅 %s\n\n",
+		match.HomeTeam, match.AwayTeam, match.Date.Format(matchDateFormat),
 	)
+	if searchSucceeded {
+		fmt.Fprintf(&message, "🎟 Найдено подходящих комбинаций: %d\n\n", len(groups))
+	} else {
+		message.WriteString("Пока не удалось проверить места.\n\n")
+	}
+	if len(groups) > 0 {
+		message.WriteString("Лучшие варианты:\n")
+	}
+	for i, group := range groups[:min(3, len(groups))] {
+		fmt.Fprintf(&message,
+			"%d. Трибуна %s, сектор %s, ряд %d\n   Места: %s\n   Общая стоимость: %.2f BYN\n\n",
+			i+1, group.RowKey.Tribune, group.RowKey.Sector, group.RowKey.Row,
+			seatNumbers(group), group.TotalPrice,
+		)
+	}
+	fmt.Fprintf(&message, "🔗 Купить билеты: %s", match.TicketURL)
+	return message.String()
 }

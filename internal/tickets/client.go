@@ -34,11 +34,9 @@ func NewClient() (*Client, error) {
 func (c *Client) FetchMatches(ctx context.Context) ([]byte, error) {
 	data := url.Values{}
 
-	data.Add("time[]", "1801429200")
-	data.Add("time[]", "1801429200")
-	data.Add("teams[]", "347")
+	data.Add("time[]", "1796072400")
+	data.Add("time[]", "1825016400")
 	data.Add("type", "all")
-
 	req, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodPost,
